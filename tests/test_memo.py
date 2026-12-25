@@ -4,6 +4,7 @@ import pytest
 
 from hr_pulse.analytics.memo import (
     build_memo,
+    cost_facts,
     early_facts,
     limit_lines,
     limitations,
@@ -13,6 +14,7 @@ from hr_pulse.analytics.memo import (
 )
 from hr_pulse.db.ssch import set_ssch
 from hr_pulse.db.storage import connect
+from hr_pulse.money.params import DEFAULTS
 
 RED_ROW = ("КРАСНЫЙ", "ОП А", 4, 8.0, 4.0)
 YELLOW_ROW = ("ЖЁЛТЫЙ", "ОП Б", 5, 5.0, 4.0)
@@ -79,6 +81,22 @@ def test_early_facts():
     assert early_facts([]) == []
 
 
+def test_cost_facts_default_params():
+    lines = cost_facts(2, DEFAULTS)  # одна замена — 168 000 ₽
+    assert lines[0] == "Замена уволенных (2) — около 336 000 ₽."
+    assert "примерным суммам" in lines[1]
+
+
+def test_cost_facts_own_params():
+    assert cost_facts(1, DEFAULTS | {"подбор": 25_000}) == [
+        "Замена уволенных (1) — около 178 000 ₽."
+    ]
+
+
+def test_cost_facts_no_dismissals():
+    assert cost_facts(0, DEFAULTS) == []
+
+
 def test_limitations():
     assert len(limitations([RED_ROW], 0)) == 1
     assert limitations([NEW_ROW], 2)[:2] == [
@@ -114,6 +132,7 @@ def test_build_memo(conn):
     text = build_memo(conn, "2026-10")
     assert text.startswith("Аналитическая записка: текучесть за 10.2026\n\n1. Главное")
     assert "красных 1, жёлтых 0" in text
+    assert "4. Деньги" in text
     assert text.count("ОП А") == 1  # ОП назван один раз
 
 

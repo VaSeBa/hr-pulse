@@ -9,6 +9,8 @@ from hr_pulse.analytics.risk import NO_DATA, RED, YELLOW, assess
 from hr_pulse.analytics.tenure import EARLY, count_buckets, dismissed_rows, early_share
 from hr_pulse.db.ssch import month_label, parse_month, turnover_for_month
 from hr_pulse.db.storage import DEFAULT_DB, connect
+from hr_pulse.money.cost import cost_breakdown, rub, total
+from hr_pulse.money.params import DEFAULTS, changed_keys, load_params
 
 TOP = 5  # сколько ОП показываем в очереди проверки
 REPORTS_DIR = Path("data") / "reports"
@@ -76,6 +78,17 @@ def early_facts(days: list[int]) -> list[str]:
     return [f"В первые 3 месяца ушли {early} из {len(days)} ({percent(share)})."]
 
 
+def cost_facts(dismissed: int, params: dict[str, float]) -> list[str]:
+    """Раздел «Деньги»: оценка замены всех уволенных. Увольнений нет — пустой список."""
+    if dismissed == 0:
+        return []
+    cost = rub(dismissed * total(cost_breakdown(params)))
+    lines = [f"Замена уволенных ({dismissed}) — около {cost}."]
+    if not changed_keys(params):
+        lines.append("Расчёт по примерным суммам: свои параметры стоимости ещё не заданы.")
+    return lines
+
+
 def limitations(rows: list[RiskRow], unknown_reasons: int) -> list[str]:
     """Раздел «Ограничения»: чего записка не знает."""
     lines = []
@@ -88,7 +101,12 @@ def limitations(rows: list[RiskRow], unknown_reasons: int) -> list[str]:
     return lines
 
 
-def build_memo(conn: sqlite3.Connection, month: str, top: int = TOP) -> str:
+def build_memo(
+    conn: sqlite3.Connection,
+    month: str,
+    top: int = TOP,
+    params: dict[str, float] = DEFAULTS,
+) -> str:
     """Взять готовые расчёты за месяц и собрать из них записку."""
     now = turnover_for_month(conn, month)
     before = turnover_for_month(conn, previous_year_month(month))
@@ -99,6 +117,7 @@ def build_memo(conn: sqlite3.Connection, month: str, top: int = TOP) -> str:
         ("Главное", main_facts(now.dismissed, now.percent, before.percent, rows)),
         ("Очередь проверки", limit_lines(build_actions(rows), top)),
         ("Кто уходит", early_facts(days)),
+        ("Деньги", cost_facts(now.dismissed, params)),
         ("Ограничения", limitations(rows, unknown_reasons)),
     ]
     return render(f"Аналитическая записка: текучесть за {month_label(month)}", sections)
@@ -126,6 +145,7 @@ def main() -> None:
 
     conn = connect(args.db)
     try:
+        params, _unknown = load_params()
         bounds = data_months(conn)
         if bounds is None:
             parser.error("В базе нет данных.")
@@ -133,7 +153,7 @@ def main() -> None:
         month = parse_month(args.month) if args.month else last
         if not first <= month <= last:
             parser.error(f"В базе данные за {month_label(first)}–{month_label(last)}.")
-        text = build_memo(conn, month, args.top)
+        text = build_memo(conn, month, args.top, params)
     except ValueError as error:
         parser.error(str(error))
     finally:
