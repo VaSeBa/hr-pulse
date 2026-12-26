@@ -20,6 +20,12 @@ jobs:
       - name: Установить uv
         uses: astral-sh/setup-uv@v6
 
+      - name: Библиотеки для окна (только Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1
+
       - name: Установить зависимости строго по uv.lock
         run: uv sync --locked
 
@@ -31,9 +37,3 @@ jobs:
 
       - name: Тесты
         run: uv run pytest
-
-      - name: Библиотеки для окна (только Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1
