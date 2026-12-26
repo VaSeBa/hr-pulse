@@ -1,3 +1,4 @@
+import argparse
 from importlib.metadata import PackageNotFoundError, version
 
 try:
@@ -9,4 +10,11 @@ except PackageNotFoundError:
 
 def main() -> None:
     """Точка входа приложения: команда hr-pulse вызывает эту функцию."""
-    print(f"HR Pulse v{__version__}")
+    parser = argparse.ArgumentParser(prog="hr-pulse", description="Кадровая аналитика")
+    parser.add_argument("--version", action="version", version=f"HR Pulse v{__version__}")
+    parser.parse_args()
+
+    # Импорт здесь, а не вверху: командам без окна библиотека Qt не нужна
+    from hr_pulse.ui.app import run
+
+    raise SystemExit(run())
