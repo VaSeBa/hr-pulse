@@ -13,20 +13,14 @@ import argparse
 from datetime import date
 from pathlib import Path
 
-from hr_pulse.core.fields import Field
 from hr_pulse.core.formats_1c import parse_ru_date, ru_date
 from hr_pulse.db.journal import (
     BackdatedLoadError,
-    check_not_backdated,
     format_load,
-    latest_event,
     list_loads,
-    record_load,
 )
-from hr_pulse.db.storage import DEFAULT_DB, connect, count_episodes, headcount, upsert_episodes
-from hr_pulse.ingest.merge import load_mapped, merge_reasons
-from hr_pulse.ingest.reasons import apply_reference, load_reference
-from hr_pulse.ingest.rehires import mark_rehires
+from hr_pulse.db.loader import LoadFiles, NoDatesError, load_files
+from hr_pulse.db.storage import DEFAULT_DB, connect, headcount
 
 
 def main() -> None:
@@ -57,38 +51,33 @@ def main() -> None:
     if args.employees is None or args.reasons is None:
         parser.error("нужны два файла: сотрудники и причины (или ключ --history)")
 
-    overrides = {args.fire_date: Field.FIRE_DATE} if args.fire_date else None
+    files = LoadFiles(
+        employees=args.employees,
+        reasons=args.reasons,
+        reference=args.reference,
+        fire_date=args.fire_date,
+        as_of=parse_ru_date(args.as_of) if args.as_of else None,
+        force=args.force,
+    )
     try:
-        employees = load_mapped(args.employees, overrides)
-        frame = merge_reasons(employees, load_mapped(args.reasons)).frame
-        if args.reference:
-            frame = apply_reference(frame, load_reference(args.reference)).frame
-        frame = mark_rehires(frame).frame
+        report = load_files(conn, files)
+    except BackdatedLoadError as error:
+        print(f"Загрузка остановлена: {error}")
+        print("Если вы уверены (например, исправленная выгрузка), добавьте --force")
+        raise SystemExit(1) from error
+    except NoDatesError as error:
+        print("В файле нет ни одной даты — укажите дату выгрузки ключом --as-of")
+        raise SystemExit(1) from error
     except ValueError as error:
         print(f"Не получилось подготовить данные: {error}")
         raise SystemExit(1) from error
 
-    data_date = parse_ru_date(args.as_of) if args.as_of else latest_event(frame)
-    if data_date is None:
-        print("В файле нет ни одной даты — укажите дату выгрузки ключом --as-of")
-        raise SystemExit(1)
-    if not args.force:
-        try:
-            check_not_backdated(conn, data_date)
-        except BackdatedLoadError as error:
-            print(f"Загрузка остановлена: {error}")
-            print("Если вы уверены (например, исправленная выгрузка), добавьте --force")
-            raise SystemExit(1) from error
-
-    stats = upsert_episodes(conn, frame)
-    number = record_load(conn, args.employees.name, data_date, stats)
-
     day = parse_ru_date(args.on) if args.on else date.today()
-    print(f"Загрузка №{number}: данные на {ru_date(data_date)}")
-    print(f"Новых эпизодов: {stats.new}")
-    print(f"Изменилось: {stats.changed}")
-    print(f"Без изменений: {stats.same}")
-    print(f"Всего в базе: {count_episodes(conn)}")
+    print(f"Загрузка №{report.number}: данные на {ru_date(report.data_date)}")
+    print(f"Новых эпизодов: {report.stats.new}")
+    print(f"Изменилось: {report.stats.changed}")
+    print(f"Без изменений: {report.stats.same}")
+    print(f"Всего в базе: {report.total}")
     print(f"Списочная численность на {ru_date(day)}: {headcount(conn, day)}")
     conn.close()
 

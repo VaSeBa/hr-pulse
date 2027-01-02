@@ -2,7 +2,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QCloseEvent, QGuiApplication
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from hr_pulse import __version__
 from hr_pulse.db.storage import DEFAULT_DB
+from hr_pulse.ui.load_page import LoadPage
 from hr_pulse.ui.pages import HomePage, placeholder
 from hr_pulse.ui.theme import (
     DARK,
@@ -44,9 +45,13 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"HR Pulse {__version__}")
         self.resize(1000, 640)
 
+        self.home = HomePage(db_path)
+        self.load_page = LoadPage(db_path)
+        self.load_page.loaded.connect(self.home.refresh)  # новые данные — новая записка
+
         self.pages: list[Page] = [
-            ("Главная", HomePage(db_path)),
-            ("Загрузка", placeholder("Здесь будет загрузка выгрузки из 1С (шаг 9.3).")),
+            ("Главная", self.home),
+            ("Загрузка", self.load_page),
             ("ССЧ", placeholder("Здесь будет ввод среднесписочной численности (шаг 9.4).")),
             ("Текучесть", placeholder("Здесь будет таблица текучести (шаг 9.5).")),
         ]
@@ -96,7 +101,7 @@ class MainWindow(QMainWindow):
         self.title.setText(name)
 
     def switch_theme(self) -> None:
-        """Сменить тему на другую и запомнить её. (Задача 2.)"""
+        """Сменить тему на другую и запомнить её."""
         self.theme = other_theme(self.theme)
         self.apply_theme()
         with suppress(OSError):  # не получилось записать файл — тема всё равно сменилась
@@ -109,3 +114,8 @@ class MainWindow(QMainWindow):
         QGuiApplication.styleHints().setColorScheme(scheme)  # рамка окна, где система это умеет
         self.setStyleSheet(build_qss(self.theme))
         self.theme_button.setText("Светлая тема" if dark else "Тёмная тема")
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 — имя задаёт Qt
+        """Окно закрывают: если идёт загрузка, дождаться её конца."""
+        self.load_page.wait()
+        super().closeEvent(event)

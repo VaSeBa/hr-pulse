@@ -64,17 +64,46 @@ QPushButton:focus {
     border-color: <accent>;
 }
 
-/* Кнопка темы: спокойная, без заливки */
-#theme {
+QPushButton:disabled {
+    background: <border>;
+    border-color: <border>;
+    color: <text_muted>;
+}
+
+/* Второстепенные кнопки: спокойные, без заливки */
+#theme, #pick {
     background: <background>;
     color: <link>;
     border-color: <border>;
 }
-#theme:hover {
+#theme:hover, #pick:hover {
     background: <card>;
 }
-#theme:focus {
+#theme:focus, #pick:focus {
     border-color: <accent>;
+}
+
+/* Поле ввода */
+QLineEdit {
+    background: <card>;
+    border: 2px solid <border>;
+    border-radius: 8px;
+    padding: 8px 12px;
+}
+QLineEdit:focus {
+    border-color: <accent>;
+}
+
+/* Полоска «идёт работа» */
+QProgressBar {
+    background: <border>;
+    border: none;
+    border-radius: 3px;
+    max-height: 6px;
+}
+QProgressBar::chunk {
+    background: <accent>;
+    border-radius: 3px;
 }
 
 /* Полоса прокрутки */

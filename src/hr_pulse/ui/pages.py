@@ -9,7 +9,7 @@ from hr_pulse.analytics.memo import build_memo
 from hr_pulse.db.storage import DEFAULT_DB, connect
 from hr_pulse.money.params import load_params
 
-NO_DATA_TEXT = "Данных пока нет. Загрузите выгрузку из 1С, затем нажмите «Обновить»."
+NO_DATA_TEXT = "Данных пока нет. Загрузите файлы из 1С на странице «Загрузка»."
 
 
 def memo_text(db_path: Path = DEFAULT_DB) -> str:
